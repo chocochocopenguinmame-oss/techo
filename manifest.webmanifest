@@ -1,0 +1,17 @@
+{
+  "name": "電子手帳",
+  "short_name": "電子手帳",
+  "description": "カレンダー・週間予定・メモ・ToDo・写真をまとめた、紙の手帳のような電子手帳",
+  "lang": "ja",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#d8d0be",
+  "theme_color": "#34425f",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
