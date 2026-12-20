@@ -506,7 +506,7 @@ h2 {
 
 .calendar-grid {
   display: grid;
-  grid-template-columns: repeat(7, 1fr); /* 7列（日〜土）に等分する */
+  grid-template-columns: repeat(7, minmax(0, 1fr)); /* 7列（日〜土）に等分する（中身が大きくても列の幅は広げない） */
   gap: 6px 4px;
   text-align: center;
 }
@@ -525,8 +525,9 @@ h2 {
   display: flex;
   justify-content: center;
   align-items: center;
-  width: 36px;
-  height: 36px;
+  width: 100%;
+  max-width: 36px;
+  aspect-ratio: 1; /* 幅に合わせて正方形（丸）にする */
   margin: 0 auto;
   border-radius: 50%;
   font-size: 15px;
@@ -1277,6 +1278,27 @@ input[type="time"]:focus {
   right: 10px;
 }
 
+/* ===== カレンダーページの予定追加欄 ===== */
+/* 見た目は週間ページの追加欄（.event-add）と同じ。ここでは上下の余白だけ決める */
+.day-memo .day-event-add {
+  gap: 8px;
+  margin: 8px 0 16px;
+}
+.day-memo .day-event-add .event-add-row {
+  gap: 8px;
+}
+/* 入力欄とボタンの高さを40px以上にする（スマホで押しやすいように） */
+.day-memo .day-event-add input[type="time"],
+.day-memo .day-event-add input[type="text"],
+.day-memo .day-event-add select,
+.day-memo .day-event-add button {
+  min-height: 40px;
+}
+.day-memo .day-event-add button {
+  padding: 6px 16px;
+  font-size: 14px;
+}
+
 /* ===== メモページ ===== */
 #memo {
   flex: 1;           /* 写真の下の残りの高さを使う */
@@ -1473,6 +1495,18 @@ button:disabled {
           </div>
           <!-- この日の予定（週間ページで登録した予定と同じデータ） -->
           <ul id="day-events" class="day-events"></ul>
+
+          <!-- この日の予定を追加する欄（週間ページと同じ予定データに登録される） -->
+          <div class="event-add day-event-add">
+            <div class="event-add-row">
+              <input type="time" id="day-event-time" aria-label="時刻">
+              <select id="day-event-category" aria-label="カテゴリー"></select>
+            </div>
+            <div class="event-add-row">
+              <input type="text" id="day-event-text" placeholder="予定の内容" aria-label="予定の内容">
+              <button id="day-event-add">追加</button>
+            </div>
+          </div>
 
           <!-- この日の写真（1日に3枚まで。複数枚をまとめて選べる） -->
           <div class="memo-tools">
@@ -2477,8 +2511,71 @@ function renderDayEvents() {
   });
 }
 
+// --- カレンダーページから予定を追加する ---
+// ★ 予定データは「予定データの一元管理」の allEvents だけ。ここでも createEvent を使うので、
+//    週間ページから追加した予定と同じデータに入り、二重管理にならない。
+const dayEventTimeInput = document.getElementById("day-event-time");         // 時刻
+const dayEventCategorySelect = document.getElementById("day-event-category"); // カテゴリー
+const dayEventTextInput = document.getElementById("day-event-text");         // 予定の内容
+const dayEventAddBtn = document.getElementById("day-event-add");             // 「追加」ボタン
+
+// カテゴリーの選択肢（仕事・外出・その他）を作る。週間ページの追加欄と同じ一覧を使う
+CATEGORY_ORDER.forEach(function (category) {
+  const option = document.createElement("option");
+  option.value = category;
+  option.textContent = CATEGORIES[category];
+  dayEventCategorySelect.appendChild(option);
+});
+
+// 時刻と内容の入力欄を空にする関数（カテゴリーは、続けて入力しやすいようそのまま残す）
+// 別の日を選んだときにも呼ぶ。入力途中の内容が、別の日の予定として登録されるのを防ぐため
+function clearDayEventForm() {
+  dayEventTimeInput.value = "";
+  dayEventTextInput.value = "";
+}
+
+// 選んでいる日に、予定を1件追加する関数
+function addDayEvent() {
+  const time = dayEventTimeInput.value;         // 例："09:00"
+  const text = dayEventTextInput.value.trim();  // 内容（前後の空白は取る）
+
+  // 時刻か内容が空のときは追加しない（足りない方に移動する）
+  if (time === "") {
+    dayEventTimeInput.focus();
+    return;
+  }
+  if (text === "") {
+    dayEventTextInput.focus();
+    return;
+  }
+
+  // 予定データに1件追加する（保存もここで行われる）
+  const created = createEvent({
+    date: selectedDate,
+    time: time,
+    text: text,
+    category: dayEventCategorySelect.value
+  });
+  if (created === null) {
+    return; // 正しい形でないときは、何もしない
+  }
+
+  clearDayEventForm();
+  refreshEventViews(); // カレンダー（色マーク・予定一覧）と週間ページを最新にする
+}
+
+dayEventAddBtn.addEventListener("click", addDayEvent);
+
+// 内容の入力欄で Enter キーを押したときも追加する
+dayEventTextInput.addEventListener("keydown", function (event) {
+  if (event.key === "Enter") {
+    addDayEvent();
+  }
+});
+
 // 選んでいる日の見出しと入力欄を更新する関数
 function updateDayPanel() {
+  clearDayEventForm(); // 選ぶ日が変わったので、予定の入力途中の内容は消す
   const parts = selectedDate.split("-"); // ["2026", "12", "07"]
   const month = Number(parts[1]);
   const date = Number(parts[2]);
@@ -2749,6 +2846,7 @@ function goToCalendarDate(dateKey) {
   viewYear = Number(parts[0]);        // カレンダーの表示月を、その日の月にする
   viewMonth = Number(parts[1]) - 1;
   selectedDate = dateKey;             // その日を選んだ状態にする
+  updateDayPanel();                   // 日付の見出しと日付メモ欄も、その日のものに切りかえる
   editingEventId = null;
   currentPage = pageIndexOf("page-calendar");
   showPage();
